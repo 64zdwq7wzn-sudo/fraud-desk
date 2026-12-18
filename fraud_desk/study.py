@@ -64,17 +64,24 @@ def profile(c,root):
 def compare(df,scores):
     return {k:metrics(df,rank(df,s),100) for k,s in scores.items()}
 
-def study(root,final=False):
+def study(root,final=False,refresh_examples=False):
     root=Path(root)
     info=json.loads((root/'quality.json').read_text())
     n=sum(b['rows'] for b in info['batches'])
     if final and (n<20000000 or info['end']!='2024-12-31'):raise ValueError('Full release gate')
     if not final and info['end']>='2024-10-01': raise ValueError('Wrong split')
     dest=root/'summary';fp=root/'freeze.json';saved=root/'scores.parquet'
-    if (dest/'pipeline.json').exists():return
+    if refresh_examples:
+        if not final or not saved.exists() or not (dest/'pipeline.json').exists():
+            raise ValueError('Refresh requires a completed full study and saved test scores')
+        freeze=json.loads(fp.read_text())
+        if freeze!=json.loads((ROOT/'docs/freeze.json').read_text()) or freeze['features']!=FEATURES:
+            raise ValueError('Published freeze mismatch')
+    elif (dest/'pipeline.json').exists():return
     start=time.monotonic();c=connect()
     code=[*Path(__file__).parent.glob('*.py'),*ROOT.glob('sql/features/*.sql')]
-    source=fingerprint([*code,*root.glob('gold/*.parquet'),*root.glob('labels/*.parquet')])
+    # A practice refresh replays a published study. It never refits or changes its identity.
+    source=freeze['source'] if refresh_examples else fingerprint([*code,*root.glob('gold/*.parquet'),*root.glob('labels/*.parquet')])
     if not fp.exists():
         patterns=profile(c,root)
         dump(root/'patterns.json',patterns)
@@ -92,13 +99,23 @@ def study(root,final=False):
           val_rows=len(val),seed=42,budget=100,tie='trans_num asc',seconds=time.monotonic()-start)
         dump(fp,freeze)
         print('Frozen',chosen,flush=True)
-        if final:del val,scores
+
     else:
         freeze=json.loads(fp.read_text())
         if freeze['source']!=source or freeze['model_hash']!=fingerprint([root/'models.joblib']):raise ValueError('Freeze mismatch')
         models=joblib.load(root/'models.joblib')
-        if not final:
-            val=load(c,root,'val');scores=predict(models,val)
+        val=load(c,root,'val')
+        scores={'lgbm':models[2].predict(val[FEATURES],raw_score=True)} if final else predict(models,val)
+    budget=freeze['budget']
+    ranks=rank(val,scores['lgbm'])
+    if len(val)!=freeze['val_rows'] or metrics(val,ranks,budget)!=freeze['validation']['lgbm']:
+        raise ValueError('Validation replay mismatch')
+    sampling,keys={},{}
+    alerts=examples(val,ranks,scores['lgbm'],models[2],budget,sampling=sampling,keys=keys)
+    sampling.update(start=str(val.day.min().date()),end=str(val.day.max().date()))
+    print('Validation available',sampling['available'],'sampled',
+          {k:min(sampling['target'],v) for k,v in sampling['available'].items()},flush=True)
+    if final:del val,scores
     mark=time.monotonic()
     patterns=json.loads((root/'patterns.json').read_text())
     if final:
@@ -127,19 +144,32 @@ def study(root,final=False):
         ranks=rank(df,s)
         reports[name]=report(df,ranks,s)
         reports[name]['without_max']=reports[name]['curve'][9]['flagged_cents']-(int(df.loc[largest,'amount_cents']) if ranks[largest]<=100 else 0)
-        if name=='lgbm':alerts=examples(df,ranks,s,models[2])
+
     overview=dict(rows=n,train=count,validation=freeze['val_rows'],events=len(df),frauds=int(df.is_fraud.sum()),
         total=int(df.loc[df.is_fraud==1,'amount_cents'].sum()),fitted=freeze['fitted'],dates=dates,chosen=freeze['chosen'],
         trees=freeze['trees'],validation_metrics=freeze['validation'],start=info['start'],end=info['end'])
     public=dict(run_id=source[:12],synthetic=True,split='test' if final else 'validation',version=1)
     elapsed=time.monotonic()-mark
     mark=time.monotonic()
-    for name,item in [('overview',overview),('patterns',patterns),('alerts',alerts),('models',reports)]:
-        dump(dest/(name+'.json'),dict(**public,data=item))
+    for name,item in [('overview',overview),('patterns',patterns),('models',reports)]:
+        path=dest/(name+'.json')
+        result=dict(**public,data=item)
+        if refresh_examples:
+            if result!=json.loads(path.read_text()):raise ValueError(f'{name} changed during replay')
+        else:dump(path,result)
+    alert_path=dest/'alerts.json'
+    dump(alert_path,{**public,'split':'validation','sampling':sampling,'data':alerts})
+    dump(root/'practice-keys.json',dict(run_id=public['run_id'],digest=fingerprint([alert_path]),keys=keys))
+    if refresh_examples:
+        pipeline=json.loads((dest/'pipeline.json').read_text())
+        pipeline['data']['stages'][-1][1]=len(alerts)
+        dump(dest/'pipeline.json',pipeline)
+        print('All published metrics reproduced',flush=True)
+        return
     stages=[['Generate',info['rows'],info['seconds']],['Ingest',info['rows'],sum(b['ingest'] for b in info['batches'])],
           ['Quality',n,sum(b['quality'] for b in info['batches'])],['Features',n,sum(b['features'] for b in info['batches'])],
           ['Fit and validate',freeze['fitted'],freeze['seconds']],['Evaluate',len(df),elapsed],['Export',len(alerts),time.monotonic()-mark]]
     dump(dest/'pipeline.json',dict(**public,data=dict(stages=stages,raw_bytes=info['bytes'],customers=info['customers'],
           cards=info['cards'],rejected=info['rows']-n,parquet_bytes=sum(p.stat().st_size for p in root.glob('gold/*.parquet')))))
     print(overview['events'],overview['frauds'],{k:v['curve'][9] for k,v in reports.items()},flush=True)
-if __name__=='__main__':study(sys.argv[1],'--final' in sys.argv)
+if __name__=='__main__':study(sys.argv[1],'--final' in sys.argv,'--refresh-examples' in sys.argv)

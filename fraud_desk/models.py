@@ -41,11 +41,27 @@ def predict(models,df):
     return dict(rules=rules(x,q),isoforest=-forest.score_samples(x),
                 lgbm=clf.predict(x,raw_score=True))
 
-def examples(df,r,s,clf):
-    pool=np.flatnonzero(r<=100)
-    ix=pool[np.lexsort((df.trans_num.to_numpy()[pool],-s[pool]))][:1000]
-    extra=np.random.default_rng(42).choice(ix[200:],min(100,max(0,len(ix)-200)),replace=False)
-    ix=np.r_[ix[:200],extra]
+def examples(df,r,s,clf,budget=100,*,sampling=None,keys=None):
+    """Sample validation decisions without replacement. Keep join keys private."""
+    flagged=(r>0)&(r<=budget)
+    below=(r>budget)&(r<=budget*3)
+    fraud=df.is_fraud.to_numpy()==1
+    groups={'caught':flagged&fraud,'false_alarms':flagged&~fraud,
+            'missed':below&fraud,'correct_clears':below&~fraud}
+    seed,target=42,75
+    rng=np.random.default_rng(seed)
+    selected=[]
+    available={}
+    ids=df.trans_num.to_numpy()
+    for name,mask in groups.items():
+        pool=np.flatnonzero(mask)
+        pool=pool[np.argsort(ids[pool])]
+        available[name]=len(pool)
+        selected.extend(rng.choice(pool,min(target,len(pool)),replace=False))
+    if sampling is not None:
+        sampling.update(seed=seed,target=target,budget=budget,available=available)
+    if not selected:return []
+    ix=rng.permutation(selected)
     z=df.iloc[ix].reset_index(drop=True)
     # LightGBM's native TreeSHAP engine, final column is the expected margin.
     values=clf.predict(z[FEATURES],pred_contrib=True)
@@ -53,10 +69,21 @@ def examples(df,r,s,clf):
     result=[]
     for j,i in enumerate(ix):
         a=z.iloc[j];v=values[j,:-1];reasons=[]
-        for k in np.argsort(-v,kind='stable')[:3]:
-            if v[k]<=0:continue
+        if flagged[i]:
+            top=[k for k in np.argsort(-v,kind='stable') if v[k]>0][:3]
+        else:
+            # Reserve a slot for each direction, then fill by absolute impact.
+            order=[k for k in np.argsort(-abs(v),kind='stable') if v[k]!=0]
+            top=list(dict.fromkeys([np.argmax(v),np.argmin(v)]+order))[:3] if v.min()<0<v.max() else order[:3]
+            top.sort(key=lambda k:-abs(v[k]))
+        for k in top:
             val=a[FEATURES[k]]
-            reasons.append(dict(feature=FEATURES[k],value=round(float(val),4) if np.isfinite(val) else None,impact=round(float(v[k]),5)))
-        result.append(dict(id=f'FD-{1001+j}',ts=str(a.ts_utc),amount=int(a.amount_cents),category=a.category,
-          km=round(float(a.km_home),1),score=round(float(s[i]),5),rank=int(r[i]),fraud=int(a.is_fraud),reasons=reasons))
+            impact=float(v[k])
+            reasons.append(dict(feature=FEATURES[k],value=round(float(val),4) if np.isfinite(val) else None,
+                                impact=round(impact,5) or impact))
+        display_id=f'FD-{1001+j}'
+        if keys is not None:keys[display_id]=str(a.trans_num)
+        result.append(dict(id=display_id,ts=str(a.ts_utc),amount=int(a.amount_cents),category=a.category,
+          km=round(float(a.km_home),1),score=round(float(s[i]),5),rank=int(r[i]),flagged=bool(flagged[i]),
+          fraud=int(a.is_fraud),reasons=reasons))
     return result

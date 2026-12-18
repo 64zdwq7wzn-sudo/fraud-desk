@@ -30,22 +30,74 @@ async function run(b,step){
    await at('#cost').fill('-1');assert.match(await txt('#scenario'),/valid review cost/);
  },
  async 4(){
+   assert.deepEqual(new Set(A.map(a=>a.flagged)),new Set([true,false]));
+   assert.deepEqual(new Set(A.map(a=>a.fraud)),new Set([0,1]));
    await go('alerts');
    assert.equal(await at('.case-card').count(),10);
    await at('#analyst').click();
+   assert.match(await txt('#scorecard'),/Model comparison/);
+   assert.match(await txt('.mobile-date'),/Validation/);
+   for(let i=0;i<10;i++)assert.ok((await txt('[data-alert="'+i+'"]')).includes(A[i].flagged?'Flagged':'Below the cut'));
    await at('[data-alert]').first().focus();await key('j');
    assert.ok(await at('[data-alert]').nth(1).evaluate(e=>e===document.activeElement));
    await key('k');await key('Enter');await at('dialog[open]').waitFor();
    assert.ok(await at('#reveal').isDisabled());
    assert.equal(await at('.reason-note').count(),A[0].reasons.length);
+   assert.ok(await at('#reveal').evaluate(button=>button.getBoundingClientRect().bottom<=button.closest('dialog').getBoundingClientRect().bottom),'Keep practice decisions visible');
+   const counts=[true,false].flatMap(flag=>[1,0].map(label=>A.filter(a=>a.flagged===flag&&a.fraud===label).length));
+   const note=await txt('#scorecard');
+   assert.equal(note.includes('a quarter each'),counts.every(n=>n===75));
+   if(counts[1]===0)assert.ok(note.includes('0 false alarms'));
    await key('c');await at('#reveal').click();await at('.outcome').waitFor();
    await key('Escape');
-   assert.match(await txt('#scorecard'),/You 0 of 1.*LightGBM 1 of 1/s);
+   const submitted=new Map([[0,false]]);
+   async function checkScore(){
+     let human=0,model=0;
+     for(const [i,call] of submitted){
+       human+=Number(call===Boolean(A[i].fraud));
+       model+=Number(A[i].flagged===Boolean(A[i].fraud));
+     }
+     const score=await txt('#scorecard');
+     assert.ok(score.includes('You '+human+' of '+submitted.size),score);
+     assert.ok(score.includes('LightGBM '+model+' of '+submitted.size),score);
+   }
+   await checkScore();
    await key('j');await key('f');await at('#reveal').click();
-   await key('Escape');assert.match(await txt('#scorecard'),/You 1 of 2/);
+   await key('Escape');submitted.set(1,true);await checkScore();
+   const groups=new Map(A.map((a,i)=>[a.flagged+'-'+a.fraud,i]));
+   for(const i of groups.values()){
+     await at('#search').fill(A[i].id);
+     await at('[data-alert]').click();
+     if(!submitted.has(i)){
+       assert.ok(await at('#reveal').isDisabled());
+       await key('c');submitted.set(i,false);
+     }else assert.equal(await at('#flag').count(),0);
+     if(!A[i].flagged){
+       assert.match(await txt('dialog[open]'),/Below the cut/);
+       assert.match(await txt('dialog[open]'),/Lowers/);
+     }
+     await at('#reveal').click();await key('Escape');await checkScore();
+   }
+   await at('#search').fill('');
    await at('#category').selectOption({index:1});
    assert.ok(await at('.case-card').count()>0);
    await p.reload();assert.equal(await at('#analyst').getAttribute('aria-pressed'),'true');
+   // Exercise the four-way wording and false-alarm scoring in an isolated test page.
+   const fixture=await b.newPage({reducedMotion:'reduce'});
+   await fixture.goto(url+'#alerts?analyst=on');
+   await fixture.locator('#scorecard').waitFor();
+   await fixture.evaluate(()=>{
+     const flagged=A.find(a=>a.flagged);
+     const below=A.find(a=>!a.flagged);
+     A.splice(0,A.length,{...flagged,fraud:0},{...flagged,fraud:1},{...below,fraud:1},{...below,fraud:0});
+     data.alerts.sampling.target=1;
+     alerts();
+   });
+   assert.match(await fixture.locator('#scorecard').innerText(),/a quarter each/);
+   await fixture.locator('[data-alert]').first().click();
+   await fixture.locator('#clear').click();await fixture.locator('#reveal').click();
+   assert.match(await fixture.locator('#scorecard').innerText(),/You 1 of 1.*LightGBM 0 of 1/s);
+   await fixture.close();
  },
  async 5(){
    await go('patterns');

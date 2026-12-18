@@ -34,7 +34,13 @@ function exportCsv(){
  for(const k of ids)for(const m of M[k].curve)rows.push([data.models.split,k,m.k,m.alerts,m.frauds_flagged,m.false_alarms,(m.flagged_cents/100).toFixed(2),m.precision,m.recall,m.value_recall,(m.review_cost_cents/100).toFixed(2)].join(','));
  save('fraud-desk-'+data.models.split+'.csv',rows.join('\n'))
 }
-function title(s,desc,actions=''){main.innerHTML='<div class="intro"><div><small class="mobile-date">'+period+' · '+phase+'</small><h1>'+s+'</h1><p>'+desc+'</p></div><div class="actions">'+actions+'</div></div>'}
+function viewPeriod(){
+ const sample=data.alerts?.sampling;
+ return main.dataset.view==='alerts'&&sample
+   ?date(sample.start)+' – '+date(sample.end)+' '+sample.end.slice(0,4)+' · Validation'
+   :period+' · '+phase
+}
+function title(s,desc,actions=''){main.innerHTML='<div class="intro"><div><small class="mobile-date">'+viewPeriod()+'</small><h1>'+s+'</h1><p>'+desc+'</p></div><div class="actions">'+actions+'</div></div>'}
 const exp='<button class="primary" id="export">'+I('download')+'Export CSV</button>';
 const at=(k,n=policy())=>M[k].curve.find(v=>v.k===n);
 function comparison(b=policy(),cost=defaultCost()){
@@ -105,7 +111,7 @@ function method(){
  ['How does the score threshold work?','An optional raw LightGBM cutoff filters the daily queue after ranking. This exploratory view was added after testing. It cannot validate a new operating policy. The original three-method comparison always uses the same review limit without a score floor.'],
  ['What does a flagged dollar mean?','Flagged value sums only fraudulent payments in the queue. Recovery is unknown. The capacity view lets you set a recovery assumption and subtract a review cost, initially '+D(defaultCost())+' per alert. The desk never blocks a card or intervenes in a payment.']];
  main.insertAdjacentHTML('beforeend',card('<h2>Study design</h2><div class="space">'+faqs.map(([s,t],i)=>'<details '+(!i?'open':'')+'><summary>'+s+'</summary><p>'+t+'</p></details>').join('')+'</div>')+
- card('<h2>Download the evidence</h2><p class="space">Run '+data.overview.run_id+' · '+phase+' · JSON summaries</p><div class="row wrap space">'+keys.map(k=>'<button data-file="'+k+'">'+I('download')+pretty(k)+'</button>').join('')+'</div>','space'))
+ card('<h2>Download the evidence</h2><p class="space">Run '+data.overview.run_id+' · '+phase+' · JSON summaries · Alert queue uses validation</p><div class="row wrap space">'+keys.map(k=>'<button data-file="'+k+'">'+I('download')+pretty(k)+'</button>').join('')+'</div>','space'))
  if($('#pack')){
  const button=document.createElement('button');button.innerHTML=I('book-open')+'Analyst pack (.md)';button.onclick=()=>save('Fraud_Desk_Analyst_Pack.md',JSON.parse($('#pack').textContent),'text/markdown');$('.wrap').append(button)
  }
@@ -114,7 +120,7 @@ function method(){
 function render(key){
  const name=tabs[key][0];document.title=name+' · Fraud Desk';main.dataset.view=key;
  $('#side').classList.remove('open');
- $('#bar').innerHTML='<button aria-label="Fraud Desk menu" id="menu" aria-expanded="false" aria-controls="side">'+I('menu')+'</button><div class="crumb"><span>Fraud Desk</span>'+I('chevron-right')+'<b>'+name+'</b></div><div class="badge">Synthetic data</div><div class="crumb">'+I('calendar-days')+'<span>'+period+' · '+phase+'</span></div>';
+ $('#bar').innerHTML='<button aria-label="Fraud Desk menu" id="menu" aria-expanded="false" aria-controls="side">'+I('menu')+'</button><div class="crumb"><span>Fraud Desk</span>'+I('chevron-right')+'<b>'+name+'</b></div><div class="badge">Synthetic data</div><div class="crumb">'+I('calendar-days')+'<span>'+viewPeriod()+'</span></div>';
  $('#menu').onclick=()=>{
    const open=$('#side').classList.toggle('open');
    $('#menu').setAttribute('aria-expanded',String(open));

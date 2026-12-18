@@ -19,8 +19,8 @@ function overview(){
  const bandNote=gap.length?'<p class="gap-note"><b>'+date(gap[0])+' – '+date(gap.at(-1))+'</b> · Payments continued with no labelled fraud. The simulator clusters fraud in bursts, leaving a thin tail at the end.</p>':'';
  main.insertAdjacentHTML('beforeend','<div class="kpis"></div>'+
  el('div',card(row('<h2>Fraud value over time</h2>'+seg(['Daily','Cumulative']))+
- '<div class="legend">'+controls+'</div><div class="plot" tabindex="0" role="group" aria-label="Flagged value by date. Use left and right arrows, Home or End to inspect. Enter opens sampled alerts for the day."></div>'+
- brush+'<small class="hint">Select a day to open its alerts.'+(series?' Drag below the chart to narrow the dates.':'')+'</small>'+bandNote,'timeline')+
+ '<div class="legend">'+controls+'</div><div class="plot" tabindex="0" role="group" aria-label="Flagged value by date. Use left and right arrows, Home or End to inspect. Enter opens the daily review summary."></div>'+
+ brush+'<small class="hint">Select a day to open its review summary.'+(series?' Drag below the chart to narrow the dates.':'')+'</small>'+bandNote,'timeline')+
  card('<h2>Value by method</h2><small id="methodPeriod"></small><div class="bars" id="values"></div>'+
  '<p class="caption">All methods use the same daily review limit. Flagged value does not measure recovered money.</p>'+jump('threshold','Explore review capacity'),'compare'),'grid')+
  card(row('<h2>Model performance</h2>'+jump('models','Compare models'))+'<small>Full period · '+period+' · '+cap+' daily slots</small>'+comparison(cap))+
@@ -185,9 +185,9 @@ function chart(){
 }
 const guide=$('#guide');
 const steps=[
- ['overview','.brush','Explore the timeline','Drag across the small chart to compare a shorter period. Select a day on the main chart to see sampled alerts.'],
+ ['overview','.brush','Explore the timeline','Drag across the small chart to compare a shorter period. Select a day on the main chart to see the review summary.'],
  ['threshold','#budget','Set a review limit','Move the daily limit to see how workload changes the fraud value flagged. Recovery is unknown.'],
- ['alerts','[data-alert]','Investigate an alert','Open a sampled payment to inspect the factors that raised its score. Reveal the synthetic outcome when you’re ready.'],
+ ['alerts','[data-alert]','Investigate an alert','Open a sampled payment to inspect the factors that shaped its score. Reveal the synthetic outcome when you’re ready.'],
  ['method','details summary','Check the evidence','Read how the daily ranking works, review the simulator’s limitations and download the study summaries.']
 ];
 function positionTour(){

@@ -42,7 +42,7 @@ stories="""# 02 · User stories and acceptance checks
 
 ## Analyst · BR1 and BR2
 
-Given a formula-ranked, synthetic LightGBM example, when I open it, I can see its day rank, amount, time and positive contributions before the outcome. When I reveal the result and press Escape, the dialog closes and focus returns. Check the alerts route in build/test/e2e.js.
+Given a synthetic validation payment ranked by LightGBM, when I open it, I can see its day rank, amount, time and signed contributions before the outcome. When I reveal the result and press Escape, the dialog closes and focus returns. Check the alerts route in build/test/e2e.js.
 
 ## Manager · BR2 and BR3
 
@@ -121,7 +121,7 @@ if empty:
 
 The simulator produced transactions but no labelled fraud on {len(empty)} days ({", ".join(empty)}). At 100 reviews per day those days alone contributed {100*len(empty)} of {b["false_alarms"]} false alarms for {name}. The comparison retains the original fixed daily capacity. A future study could validate a minimum risk score for leaving slots unused.
 
-In training, some merchant categories appear only on fraudulent events. These regularities can make synthetic fraud far easier to rank than real fraud. The 300 high-score examples are illustrative, with outcomes deliberately revealed on demand. Use the full test table for performance.
+In training, some merchant categories appear only on fraudulent events. These regularities can make synthetic fraud far easier to rank than real fraud. The {len(get("alerts")["data"])} validation examples are illustrative, with outcomes deliberately revealed on demand. Use the full test table for performance.
 '''
 risk="""# 06 · Risks and controls
 """+tab(['Risk','Owner','Control and evidence','Residual uncertainty'],[
@@ -143,14 +143,14 @@ process="""# 07 · Review lifecycle
 The public interface implements retrospective inspection. It does not create cases, modify payments or update models.
 """
 req+="\n\nBR4. Allow the manager to set an optional minimum LightGBM score alongside the daily cap. Show the resulting volume, fraudulent payments, false alarms, review cost and estimated net savings. Hypothetical recovery defaults to zero. Break-even is review cost divided by flagged value. No rate is reported when flagged value is zero."
-stories+="\n\n## Manager and analyst · BR4\n\nGiven a daily limit, increasing the score requirement must never increase reviews. At an unchanged threshold and limit, changing the recovery assumption must leave actual selections unchanged. Given a sampled alert, show the merchant’s earlier activity across all cards separately from its positive model contributions. See test_merchant.py and build/test/e2e.js."
+stories+="\n\n## Manager and analyst · BR4\n\nGiven a daily limit, increasing the score requirement must never increase reviews. At an unchanged threshold and limit, changing the recovery assumption must leave actual selections unchanged. Given a sampled alert, show the merchant’s earlier activity across all cards separately from its model contributions. See test_merchant.py and build/test/e2e.js."
 model+="\n\nThe raw-score threshold explorer is retrospective. It uses cached Q4 predictions without another model fit. No threshold was selected using Q4. Performance at any newly chosen threshold would need confirmation on fresh data."
 risk+="\n\nPost-test exploration is a selection risk. The analyst must retain the original comparison and validate any proposed threshold on a new time period before relying on it."
 req+="\n\nBR5. Compare daily staffing levels at the same minimum score. Preserve the fixed reference when changing the exploratory capacity."
 stories+="\n\n## Analyst practice and staffing · BR5\n\nThe analyst can flag or clear an example before revealing its label. Only first attempts count. A staffing change must update the confusion counts and marker without changing the validation decision."
 model+="\n\nThe precision–recall chart sweeps daily rank limits. The average precision column uses the pooled original scores. Linked test-quarter counts are separate from training distributions."
-risk+="\n\nEvery alert example in this release is a synthetic positive. Do not use practice scores to assess analyst ability or estimate population accuracy. Compare the full-quarter confusion counts instead."
-process+="\nIn Analyst mode the visitor records a local practice decision before revealing the synthetic label. The score resets on leaving the queue."
+risk+="\n\nThe validation sample deliberately overrepresents fraud and may have empty outcome groups. Do not use practice scores to assess analyst ability or estimate population accuracy. Compare the full-quarter confusion counts instead."
+process+="\nIn Analyst mode the visitor records a local practice decision before revealing the synthetic label. The visitor and LightGBM each earn a point for matching the revealed label. LightGBM predicts fraud for flagged payments and legitimate for those below the cut. The score resets on leaving the queue."
 parts=[req,stories,dictionary,quality,model,risk,process]
 for i,(name_,part) in enumerate(zip(['requirements','user-stories','data-dictionary','data-quality','model-card','risk-controls','process-map'],parts),1):
     (ba/f'{i:02}-{name_}.md').write_text(part+'\n')

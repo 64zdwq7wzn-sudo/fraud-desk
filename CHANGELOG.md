@@ -33,3 +33,10 @@
 
 - Pinned the data-quality test fixture to UTC so the suite passes on machines in any time zone.
 - Published the repository to GitHub and the static site to Vercel.
+
+## 0.4.2 · 18 December 2026
+
+- Replaced the top-score practice queue with a reproducible validation sample using seed 42. The available groups yielded 75 caught frauds, zero false alarms, 75 missed frauds and 75 correct clears. Empty slots stay empty.
+- Added a boolean flagged field, signed TreeSHAP reasons below the cut, matching merchant history and a shuffled practice order. The queue reports the actual mix and scores both decisions against revealed labels.
+- Replayed the study using the frozen LightGBM model for validation and saved predictions for the full test quarter. All evaluation summaries and the freeze record were preserved. Overview date links show test-day totals separately from validation practice.
+- Added sampling, export and browser scoring regression tests. Updated the analyst pack and method notes.

@@ -1,6 +1,6 @@
 """Assemble a self-contained static site. No CDN or remote API."""
 from daily import validate
-import sys,json,base64,re,shutil
+import sys,json,base64,re,shutil,hashlib
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
 src=Path(sys.argv[1]) if len(sys.argv)>1 else root/'site/data'
@@ -34,6 +34,8 @@ context=src.parent/'context.json'
 if context.exists():
     extra=json.loads(context.read_text())
     assert extra.pop('run_id')==data['overview']['run_id']
+    digest=hashlib.sha256(b'alerts.json'+hashlib.sha256((src/'alerts.json').read_bytes()).digest()).hexdigest()
+    if extra.pop('practice_digest')!=digest:raise ValueError('Stale practice context')
     data['models']['data']['lgbm']['threshold']={k:extra.pop(k) for k in ['grid','cuts']}
     data['pipeline']['data']['context']=extra
 audit=src.parent/'audit.json'
@@ -42,9 +44,26 @@ if audit.exists():
     assert stats['unique']==data['overview']['data']['rows']
     data['patterns']['data']['cohort']=stats
 assert sum(p.stat().st_size for p in src.glob('*.json'))<1500000
-assert len({(v['run_id'],v['split'],v['version']) for v in data.values() if v['synthetic']})==1
+assert len({(v['run_id'],v['version']) for v in data.values()})==1
+assert all(v['split']==('validation' if k=='alerts' else data['overview']['split']) for k,v in data.items())
+practice=data['alerts']
+sample=practice['sampling']
+cap=sample['budget']
+validation=data['overview']['data']['validation_metrics']['lgbm']
+assert cap==validation['k'] and sample['target']==75 and sample['seed']==42
+assert sample['available']['caught']==validation['frauds_flagged']
+assert sample['available']['false_alarms']==validation['false_alarms']
+assert data['pipeline']['data']['stages'][-1][1]==len(practice['data'])
+assert all(sample['start']<=a['ts'][:10]<=sample['end'] and a['fraud'] in (0,1) for a in practice['data'])
+for name,flag,truth in [('caught',True,1),('false_alarms',True,0),('missed',False,1),('correct_clears',False,0)]:
+    count=sum(a['flagged']==flag and a['fraud']==truth for a in practice['data'])
+    if count!=min(sample['target'],sample['available'][name]):
+        raise ValueError(f'Practice group mismatch for {name}')
+assert all(0<a['rank']<=3*cap and a['flagged'] is (a['rank']<=cap) for a in practice['data'])
+if 'context' in data['pipeline']['data']:
+    assert set(data['pipeline']['data']['context']['merchants'])=={a['id'] for a in practice['data']}
 assert all(v['synthetic'] and v['data'] for v in data.values())
-assert all(set(a)==set('id ts amount category km score rank fraud reasons'.split()) for a in data['alerts']['data'])
+assert all(set(a)==set('id ts amount category km score rank flagged fraud reasons'.split()) for a in data['alerts']['data'])
 assert len(set(a['id'] for a in data['alerts']['data']))==len(data['alerts']['data'])
 for m in data['models']['data'].values():
     assert [x['k'] for x in m['curve']]==list(range(10,501,10))

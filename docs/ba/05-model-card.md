@@ -31,7 +31,7 @@ Sparkov creates distinct fraud episodes and can suppress normal activity on frau
 
 The simulator produced transactions but no labelled fraud on 6 days (2024-12-26, 2024-12-27, 2024-12-28, 2024-12-29, 2024-12-30, 2024-12-31). At 100 reviews per day those days alone contributed 600 of 660 false alarms for LightGBM. The comparison retains the original fixed daily capacity. A future study could validate a minimum risk score for leaving slots unused.
 
-In training, some merchant categories appear only on fraudulent events. These regularities can make synthetic fraud far easier to rank than real fraud. The 300 high-score examples are illustrative, with outcomes deliberately revealed on demand. Use the full test table for performance.
+In training, some merchant categories appear only on fraudulent events. These regularities can make synthetic fraud far easier to rank than real fraud. The 225 validation examples are illustrative, with outcomes deliberately revealed on demand. Use the full test table for performance.
 
 
 The raw-score threshold explorer is retrospective. It uses cached Q4 predictions without another model fit. No threshold was selected using Q4. Performance at any newly chosen threshold would need confirmation on fresh data.

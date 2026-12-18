@@ -1,39 +1,43 @@
 """Independent, post-freeze analyst context. Never retrains or reselects the models."""
 from pathlib import Path
-import sys,json,time,tempfile
+import sys,json,time,tempfile,hashlib
 import duckdb,numpy as np
 ROOT=Path(__file__).resolve().parents[1]
 
-def run(r):
+def run(r,refresh=False):
     c=duckdb.connect(config={'threads':2,'memory_limit':'3600MB'})
     start=time.monotonic()
     meta=json.loads((r/'summary/overview.json').read_text())
     alerts=json.loads((r/'summary/alerts.json').read_text())['data']
     out=r/'merchant'
     out.mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=r) as tmp:
-        c.execute("""copy (select trans_num,merchant,unix_time,amount_cents,hash(merchant)%24 as bucket
-          from read_parquet(?)) to '"""+tmp+"""' (format parquet,partition_by(bucket),compression zstd)""",[str(r/'silver/*.parquet')])
-        for d in sorted(Path(tmp).glob('bucket=*')):
-            c.read_parquet(str(d/'*.parquet')).create_view('payments',replace=True)
-            c.execute((ROOT/'sql/analysis/merchant.sql').read_text())
-            c.execute(f"copy merchant_features to '{out}/{d.name.split('=')[1]}.parquet' (format parquet,compression zstd)")
+    if refresh:
+        previous=json.loads((r/'context.json').read_text())
+        if previous['run_id']!=meta['run_id']:raise ValueError('Wrong context run')
+    else:
+        with tempfile.TemporaryDirectory(dir=r) as tmp:
+            c.execute("""copy (select trans_num,merchant,unix_time,amount_cents,hash(merchant)%24 as bucket
+              from read_parquet(?)) to '"""+tmp+"""' (format parquet,partition_by(bucket),compression zstd)""",[str(r/'silver/*.parquet')])
+            for d in sorted(Path(tmp).glob('bucket=*')):
+                c.read_parquet(str(d/'*.parquet')).create_view('payments',replace=True)
+                c.execute((ROOT/'sql/analysis/merchant.sql').read_text())
+                c.execute(f"copy merchant_features to '{out}/{d.name.split('=')[1]}.parquet' (format parquet,compression zstd)")
     c.read_parquet(str(out/'*.parquet')).create_view('merchant_history')
     n=c.execute('select count(*) from merchant_history').fetchone()[0]
     assert n==meta['data']['rows']
-    elapsed=round(time.monotonic()-start,2)
+    elapsed=previous["seconds"] if refresh else round(time.monotonic()-start,2)
     print('Cross-card features',n,elapsed,flush=True)
     c.execute("""create temp table daily as
         select trans_num,ts_utc,amount_cents,lgbm, day,
         row_number() over(partition by day order by lgbm desc, trans_num) as rn
         from read_parquet(?) qualify rn<=500""",[str(r/'scores.parquet')])
-    top=c.execute("""select trans_num,ts_utc,amount_cents,lgbm,rn from daily where rn<=100
-                      order by lgbm desc,trans_num limit 1000""").fetchall()
-    pool=top[:200]+[top[i] for i in np.random.default_rng(42).choice(np.arange(200,len(top)),100,replace=False)]
-    c.execute('create temp table selection(trans_num varchar, display_id varchar)')
-    for a,(key,ts,amount,score,rank) in zip(alerts,pool,strict=True):
-        assert (a['ts'],a['amount'],a['score'],a['rank'])==(str(ts),amount,round(score,5),rank)
-        c.execute('insert into selection values (?,?)',[key,a['id']])
+    # Use the validation sampler's private mapping, never reconstruct it from test ranks.
+    mapping=json.loads((r/'practice-keys.json').read_text())
+    digest=hashlib.sha256(b'alerts.json'+hashlib.sha256((r/'summary/alerts.json').read_bytes()).digest()).hexdigest()
+    if mapping['digest']!=digest or mapping['run_id']!=meta['run_id']:
+        raise ValueError('Stale practice keys')
+    c.execute('create temp table selection(trans_num varchar primary key, display_id varchar unique)')
+    c.executemany('insert into selection values (?,?)',[(mapping['keys'][a['id']],a['id']) for a in alerts])
     context={k:[h,d,s,round(m,3) if m is not None else None] for k,h,d,s,m in c.execute(
        'select display_id,merchant_history.* exclude(trans_num) from merchant_history join selection using(trans_num)').fetchall()}
     assert set(context)=={a['id'] for a in alerts}
@@ -56,5 +60,8 @@ def run(r):
         assert list(ref)==grid[9][score-first]
     print('Score floors',cuts,'Base',grid[9][0],'at zero',grid[9][-first],flush=True)
     result=dict(run_id=meta['run_id'],rows=n,seconds=elapsed,merchants=context,cuts=cuts,grid=grid)
+    if refresh and any(result[k]!=previous[k] for k in ['rows','cuts','grid']):
+        raise ValueError('Test threshold results changed')
+    result['practice_digest']=digest
     (r/'context.json').write_text(json.dumps(result,separators=(',',':')))
-if __name__=='__main__':run(Path(sys.argv[1]))
+if __name__=='__main__':run(Path(sys.argv[1]),'--refresh-examples' in sys.argv)

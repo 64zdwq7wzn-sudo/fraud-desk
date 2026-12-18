@@ -8,4 +8,4 @@
 
 The public interface implements retrospective inspection. It does not create cases, modify payments or update models.
 
-In Analyst mode the visitor records a local practice decision before revealing the synthetic label. The score resets on leaving the queue.
+In Analyst mode the visitor records a local practice decision before revealing the synthetic label. The visitor and LightGBM each earn a point for matching the revealed label. LightGBM predicts fraud for flagged payments and legitimate for those below the cut. The score resets on leaving the queue.

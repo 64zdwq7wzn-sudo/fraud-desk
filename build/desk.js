@@ -101,6 +101,26 @@ function threshold(){
 }
 window.addEventListener('resize',()=>{if($('#gain'))drawGain(+$('#budget').value)});
 const reasonText={
+ n_1h:'Earlier payments on this card in the past hour.',
+ n_24h:'Earlier payments on this card in the past day.',
+ n_7d:'Earlier payments on this card in the past week.',
+ amt_7d:'Total spend on this card over the preceding week.',
+ amt_vs_med30:'This amount divided by the median payment over the past 30 days.',
+ amt_z30:'How far the amount sits from the 30-day mean, in standard deviations.',
+ is_round:'Whether the amount is a whole number of dollars.',
+ above_max30:'Whether this amount exceeds the highest payment in the previous 30 days.',
+ hour_sin:'The model represents the UTC hour on a daily cycle.',
+ hour_cos:'The model represents the UTC hour on a daily cycle.',
+ is_night:'Whether the payment occurred before 06:00 UTC.',
+ is_weekend:'Whether the UTC day was Saturday or Sunday.',
+ secs_since_prev:'Time since the last earlier payment on this card.',
+ km_home:'Straight-line distance between home and the merchant.',
+ km_prev:'Straight-line distance from the previous merchant.',
+ kmh_prev:'Distance divided by elapsed time between merchants. This is a proxy for travel.',
+ first_at_merchant:'Whether this card has no earlier payment at this merchant.',
+ n_merchant_30d:'Earlier payments at this merchant on this card over the past 30 days.',
+ first_in_category:'Whether this card has no earlier payment in this category.',
+ merchants_7d:'Different merchants visited with this card in the preceding week.',
  n_category_24h:'Earlier payments in this category on the same card during the previous day.',
  cat_share_30d:'The share of earlier payments on this card in this category over the previous 30 days.',
  amt_24h:'Total spend on this card during the previous day, excluding this payment.',
@@ -112,11 +132,17 @@ function alerts(){
  let day=O?.dates.includes(params().get('day'))?params().get('day'):null;
  let analyst=params().get('analyst')==='on',page=optionIndex('page',Math.ceil(A.length/10)),index=0;
  const decisions=new Map(),seen=new Set();
+ const {budget,target}=data.alerts.sampling;
+ const call=a=>a.flagged?'Flagged':'Below the cut';
+ const counts=[true,false].flatMap(flag=>[1,0].map(y=>A.filter(a=>a.flagged===flag&&a.fraud===y).length));
+ const mix=counts.every(n=>n===target)
+   ?'This practice set is balanced on purpose: a quarter each of caught fraud, false alarms, missed fraud and correctly cleared payments. Real queues are not balanced; see Model comparison for real rates.'
+   :'This practice set includes '+counts[0]+' caught frauds, '+counts[1]+' false alarms, '+counts[2]+' missed frauds and '+counts[3]+' correctly cleared payments. '+(counts[1]===0?'No validation payments flagged at this limit were legitimate. ':'')+'See Model comparison for full test rates.';
  const categories=[...new Set(A.map(a=>a.category))].sort();
- title('Alert queue','LightGBM · Fixed at '+policy()+' reviews per day. Inspect the reasons before revealing each outcome.','<button id="analyst">'+I('scan-search')+'Analyst mode</button>');
- main.insertAdjacentHTML('beforeend',card('<div id="dayFilter"></div><div class="filters"><input id="search" type="search" placeholder="Find an alert or category" aria-label="Find alert or category"><select id="category" aria-label="Category"><option value="">All categories</option>'+categories.map(s=>'<option value="'+s+'">'+pretty(s)+'</option>').join('')+'</select><select id="order" aria-label="Sort alerts"><option>Highest score</option><option>Largest amount</option><option>Newest first</option></select></div>'+
+ title('Alert queue','LightGBM · '+N(A.length)+' validation payments. The daily cut is fixed at rank '+budget+'.','<button id="analyst">'+I('scan-search')+'Analyst mode</button>');
+ main.insertAdjacentHTML('beforeend',card('<div id="dayFilter"></div><div class="filters"><input id="search" type="search" placeholder="Find an alert or category" aria-label="Find alert or category"><select id="category" aria-label="Category"><option value="">All categories</option>'+categories.map(s=>'<option value="'+s+'">'+pretty(s)+'</option>').join('')+'</select><select id="order" aria-label="Sort alerts"><option>Practice order</option><option>Largest amount</option><option>Newest first</option><option>Highest score</option></select></div>'+
  '<div id="scorecard" role="status"></div><p class="caption space">J / K move · Enter opens · F flags · C clears · Esc closes</p><div id="list"></div><div class="space" id="pager"></div>')+
- '<p class="note">Selected examples only. The '+N(A.length)+' examples combine the highest scores in the daily queues with a sample of the next highest scores. These high scores can heavily overrepresent fraud. Use Model comparison for population metrics.</p>');
+ '<p class="note">We sampled up to '+target+' examples per outcome from daily ranks 1–'+budget+' and '+(budget+1)+'–'+budget*3+'. Groups with fewer examples include every available payment. Fraud is overrepresented. Practice scores cannot estimate real-world performance.</p>');
  const search=$('#search'),order=$('#order'),category=$('#category');
  search.value=params().get('q')||'';
  order.selectedIndex=optionIndex('sort',order.length);
@@ -125,21 +151,21 @@ function alerts(){
    $('#analyst').setAttribute('aria-pressed',String(analyst));
    const cases=[...decisions.keys()].filter(i=>seen.has(i));
    const right=cases.filter(i=>decisions.get(i)===!!A[i].fraud).length;
-   const model=cases.filter(i=>A[i].fraud).length;
+   const model=cases.filter(i=>A[i].flagged===!!A[i].fraud).length;
    $('#scorecard').innerHTML=analyst?'<div class="note">'+row('<b>You '+right+' of '+cases.length+'</b><b>LightGBM '+model+' of '+cases.length+'</b>')+
-     '<p>Decide before revealing. Only first attempts count during this visit. LightGBM flagged every example. '+(A.every(a=>a.fraud)?'All sampled outcomes are fraud, so the score cannot measure false alarms.':'The sample is not representative.')+'</p></div>':''
+     '<p>Decide before revealing. Only first attempts count during this visit. '+mix+'</p></div>':''
  }
  function inspect(i,action){
    const a=A[i],graded=analyst&&!seen.has(i);
    dialog.innerHTML=row('<h2>'+a.id+'</h2><button aria-label="Close" id="close">'+I('x')+'</button>')+
-    '<div class="stack"><div class="big">'+D(a.amount,2)+'</div><p>'+pretty(a.category)+' · '+a.ts+' UTC</p>'+
-    row('Day rank <b>'+a.rank+' of '+policy()+'</b>')+row('LightGBM raw score <b>'+a.score.toFixed(2)+'</b>')+
-    '<h2>Why flagged</h2>'+a.reasons.map(r=>'<div>'+row((reasonNames[r.feature]||pretty(r.feature))+'<b>'+explain(a,r)+'</b>')+
-      meter(r.impact/a.reasons[0].impact,colors.lgbm)+'<small>+'+r.impact.toFixed(3)+' raw score units</small>'+
+    '<div class="stack" tabindex="0" role="region" aria-label="Payment and score details"><div class="big">'+D(a.amount,2)+'</div><p>'+pretty(a.category)+' · '+a.ts+' UTC</p>'+
+    row('Day rank <b>'+a.rank+' · '+call(a)+'</b>')+row('LightGBM raw score <b>'+a.score.toFixed(2)+'</b>')+
+    '<h2>What shaped the score</h2>'+a.reasons.map(r=>'<div>'+row((reasonNames[r.feature]||pretty(r.feature))+'<b>'+explain(a,r)+'</b>')+
+      meter(Math.abs(r.impact/a.reasons[0].impact),r.impact>0?colors.lgbm:'var(--violet)')+'<small>'+(r.impact>0?'Raises':'Lowers')+' the score by '+Math.abs(r.impact)+' raw units</small>'+
       (reasonText[r.feature]?'<p class="reason-note">'+reasonText[r.feature]+'</p>':'')+'</div>').join('')+
-    '<p>These factors increased the model score. They do not prove fraud.</p>'+merchantBox(a.id)+
-    '<div id="decision">'+(graded?'<div class="row"><button id="flag">Flag · F</button><button id="clear">Clear · C</button></div>':'')+
-    '<button class="primary" id="reveal">'+I('eye')+'Reveal synthetic outcome</button></div></div>';
+    '<p>TreeSHAP explains the model score. These factors do not prove fraud.</p>'+merchantBox(a.id)+
+    '</div><div id="decision">'+(graded?'<div class="row"><button id="flag">Flag · F</button><button id="clear">Clear · C</button></div>':'')+
+    '<button class="primary" id="reveal">'+I('eye')+'Reveal synthetic outcome</button></div>';
    $('#close').onclick=()=>dialog.close();
    const reveal=$('#reveal');
    const decide=v=>{
@@ -168,7 +194,7 @@ function alerts(){
      if(graded&&['f','c'].includes(k)){e.preventDefault();decide(k==='f');reveal.focus()}
      if(['j','k'].includes(k)){e.preventDefault();dialog.close();move(k);cards()[index]?.click()}
    };
-   if(action)reveal.focus();else if(graded)dialog.querySelector('.stack').prepend(Object.assign(document.createElement('small'),{textContent:'Choose Flag or Clear below to unlock the outcome.'}))
+   if(action)reveal.focus()
  }
  function cards(){return $$('[data-alert]')}
  function move(k){
@@ -181,15 +207,19 @@ function alerts(){
    const before=new Map(cards().map(b=>[b.dataset.alert,b.getBoundingClientRect()]));
    index=0;score();
    $('#dayFilter').innerHTML=day?row('<b id="queueDay" data-date="'+day+'">'+I('calendar-days')+' '+date(day)+' · UTC</b><button id="clearDay">Clear date '+I('x')+'</button>'):'';
+   if(day&&isTest){
+     const totals=M?.lgbm.by_day?.[budget]?.[O.dates.indexOf(day)];
+     if(totals)$('#dayFilter').insertAdjacentHTML('beforeend','<p class="note">Final test · LightGBM · '+N(totals[0])+' reviews · '+N(totals[1])+' frauds flagged · '+N(totals[2])+' false alarms · '+D(totals[3],2)+' fraud value flagged</p>');
+   }
    if(day)$('#clearDay').onclick=()=>{day=null;page=0;draw();search.focus()};
    const q=search.value.toLowerCase(),o=order.selectedIndex;
-   const found=A.map((a,i)=>({...a,i})).filter(a=>(!day||a.ts.startsWith(day))&&(!category.value||category.value===a.category)&&(a.id+' '+pretty(a.category)).toLowerCase().includes(q)).sort((a,b)=>o===1?b.amount-a.amount:o===2?b.ts.localeCompare(a.ts):b.score-a.score);
+   const found=A.map((a,i)=>({...a,i})).filter(a=>(!day||a.ts.startsWith(day))&&(!category.value||category.value===a.category)&&(a.id+' '+pretty(a.category)).toLowerCase().includes(q)).sort((a,b)=>o===1?b.amount-a.amount:o===2?b.ts.localeCompare(a.ts):o===3?b.score-a.score:a.i-b.i);
    page=Math.min(page,Math.max(0,Math.ceil(found.length/10)-1));
    remember({day,q:search.value,sort:o||null,page:page||null,category:category.value,analyst:analyst?'on':null});
    $('#list').innerHTML=found.length?found.slice(page*10,page*10+10).map(a=>
      '<button class="case-card" data-alert="'+a.i+'"><span><b>'+a.id+'</b><small>'+date(a.ts)+' · '+a.ts.slice(11,16)+' UTC</small></span>'+
-     '<span>'+pretty(a.category)+'<small>'+N(a.km)+' km from home</small></span><b>'+D(a.amount,2)+'</b><span>Rank '+a.rank+'<small>Score '+a.score.toFixed(2)+'</small></span><span class="state">'+(seen.has(a.i)?'Reviewed':'Inspect')+'</span>'+I('chevron-right')+'</button>').join(''):
-     '<p class="space">'+(day&&!q&&!category.value?'No sampled alerts on this date. Clear the date to browse the full sample.':'No matching alerts. Try a different ID or category.')+'</p>';
+     '<span>'+pretty(a.category)+'<small>'+N(a.km)+' km from home</small></span><b>'+D(a.amount,2)+'</b><span>'+call(a)+'<small>Rank '+a.rank+' · Score '+a.score.toFixed(2)+'</small></span><span class="state">'+(seen.has(a.i)?'Reviewed':'Inspect')+'</span>'+I('chevron-right')+'</button>').join(''):
+     '<p class="space">'+(day&&!q&&!category.value?'No sampled alerts on this date. Clear the date to browse the validation practice set.':'No matching alerts. Try a different ID or category.')+'</p>';
    $('#pager').innerHTML=row('<span>'+found.length+' examples · Page '+(page+1)+'</span><div class="row"><button aria-label="Previous page" id="prev" '+(!page?'disabled':'')+'>'+I('chevron-left')+'</button><button aria-label="Next page" id="next" '+((page+1)*10>=found.length?'disabled':'')+'>'+I('chevron-right')+'</button></div>');
    $('#next').onclick=()=>{page++;draw();cards()[0].focus()};$('#prev').onclick=()=>{page--;draw();cards()[0].focus()};
    cards().forEach((b,n)=>{

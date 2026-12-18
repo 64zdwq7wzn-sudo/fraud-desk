@@ -8,13 +8,26 @@ def test_public_files():
     assert len(files)==5 and sum(f.stat().st_size for f in files)<1500000
     assert len({read(f.stem)['run_id'] for f in files})==1
     a=read('alerts')['data']
-    assert len(a)==len({r['id'] for r in a})==300
+    assert read('alerts')['split']=='validation'
+    cap=read('overview')['data']['validation_metrics']['lgbm']['k']
+    assert 0<len(a)==len({r['id'] for r in a})<=300
+    assert {r['fraud'] for r in a}=={0,1}
+    assert {r['flagged'] for r in a}=={True,False}
+    meta=read('alerts')['sampling']
+    assert meta['seed']==42 and meta['budget']==cap and meta['target']==75
+    for flag,label in [(True,'caught'),(False,'missed')]:
+        for f,key in [(1,label),(0,'false_alarms' if flag else 'correct_clears')]:
+            assert sum(r['flagged']==flag and r['fraud']==f for r in a)==min(75,meta['available'][key])
+    assert meta['available']['false_alarms']==read('overview')['data']['validation_metrics']['lgbm']['false_alarms']
     for r in a:
-        assert set(r)==set('id ts amount category km score rank fraud reasons'.split())
-        assert 0<r['rank']<=100
-        assert len(r['reasons'])<=3
+        assert set(r)==set('id ts amount category km score rank flagged fraud reasons'.split())
+        assert '2024-07-01'<=r['ts']<'2024-10-01'
+        assert 0<r['rank']<=3*cap and r['flagged'] is (r['rank']<=cap)
+        assert 0<len(r['reasons'])<=3
+        if not r['flagged']:
+            assert {why['impact']>0 for why in r['reasons']}=={True,False}
         for why in r['reasons']:
-            assert why['impact']>0 and why['feature'] in FEATURES
+            assert (why['impact']>0 if r['flagged'] else why['impact']!=0) and why['feature'] in FEATURES
 
 def test_totals():
     meta=read('overview')
@@ -41,3 +54,13 @@ def test_documentation():
     assert all(('%.2f'%(m['curve'][9]['flagged_cents']/100)) in card.replace(',','') for m in read('models')['data'].values())
     dictionary=(ROOT/'docs/DATA_DICTIONARY.md').read_text()
     assert all(f'`{f}`' in dictionary for f in FEATURES)
+
+def test_build_rejects_wrong_practice_group(tmp_path):
+    import shutil,subprocess,sys
+    folder=tmp_path/'summary'
+    shutil.copytree(ROOT/'site/data',folder)
+    alerts=read('alerts')
+    alerts['data'][0]['fraud']^=1
+    (folder/'alerts.json').write_text(json.dumps(alerts))
+    result=subprocess.run([sys.executable,str(ROOT/'build/build.py'),str(folder)],capture_output=True,text=True)
+    assert result.returncode!=0 and 'Practice group mismatch' in result.stderr

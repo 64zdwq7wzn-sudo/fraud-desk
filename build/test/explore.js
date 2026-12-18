@@ -43,6 +43,10 @@ async function verify(browser,url){
     await p.keyboard.press('Enter');
     await p.locator('#queueDay').waitFor();
     assert.equal(await p.locator('#queueDay').getAttribute('data-date'),o.dates[1]);
+    if(m.lgbm.by_day){
+      const totals=m.lgbm.by_day[o.validation_metrics.lgbm.k][1];
+      assert.ok((await p.locator('#dayFilter').innerText()).includes(usd(totals[3])));
+    }
     const rows=a.filter(v=>v.ts.startsWith(o.dates[1]));
     assert.equal(await p.locator('[data-alert]').count(),Math.min(rows.length,10));
     await p.goBack();

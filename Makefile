@@ -1,4 +1,4 @@
-.PHONY: setup sample full test site docs
+.PHONY: practice setup sample full test site docs
 setup:
 	python -m pip install -r requirements.txt
 	npm ci
@@ -6,6 +6,11 @@ setup:
 sample:
 	python -m fraud_desk sample
 	python build/build.py data/sample/summary
+practice:
+	python -m fraud_desk.study data/full --final --refresh-examples
+	python build/context.py data/full --refresh-examples
+	python build/build.py data/full/summary
+	$(MAKE) docs test
 full:
 	python -m fraud_desk full
 	python build/audit.py data/full

@@ -39,3 +39,9 @@ The original values in all five JSON files match the baseline after excluding on
 [All 94 screenshots](screens/README.md) · [Method and limitations](METHOD.md)
 
 **Complete · Steps 0–9**
+
+## 0.4.2 · Analyst practice
+
+- Done · Replayed the frozen study and refreshed the sample and merchant context. Seed 42 produced 75 caught frauds, 0 false alarms, 75 missed frauds and 75 correct clears. No false alarms existed at the validation cut, so the scorecard reports the actual mix. The earlier all-positive sample is superseded.
+- Verified every sampled label, payment and merchant history against the private run. The original model, freeze record and published comparison figures are unchanged. All 225 practice decisions were exercised in a browser. Always flagging and LightGBM each scored 150, on different cases.
+- Passed make site test with 24 Python tests and the browser suite. All seven views passed axe and overflow checks at five widths in both themes. The updated page is 797,126 bytes, down from 815,050. Screenshots are in docs/screens/final and docs/screens/step-4. No deployment.

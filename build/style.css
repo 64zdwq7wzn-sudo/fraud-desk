@@ -262,9 +262,11 @@ button[aria-pressed=true]:not(.legend button,.seg button,aside button){backgroun
 .case-card{display:grid;grid-template-columns:1.1fr 1.4fr 1fr 1fr .7fr auto;justify-items:start;padding:14px 16px;text-align:left;font-weight:520}
 .case-card small{margin-top:4px}.state{color:var(--green);font-weight:600;font-size:13px}
 dialog[aria-label="Alert details"]{max-height:92dvh;width:min(520px,94vw);font-size:14px}
+dialog[aria-label="Alert details"][open]{display:flex;flex-direction:column;gap:10px}
+dialog[aria-label="Alert details"] .stack{min-height:90px;overflow-y:auto;overscroll-behavior:contain;padding:3px 5px 8px 2px;outline-offset:0}
 dialog .meter{margin:7px 0 4px}
 .reason-note{font-size:13px;margin-top:4px}
-#decision{position:relative;padding:12px 0;background:var(--surface);border-top:1px solid var(--line)}
+#decision{position:relative;padding:12px 0 0;background:var(--surface);border-top:1px solid var(--line)}
 #decision button{flex:1}#reveal{width:100%;margin-top:8px}
 @media(max-width:850px){
  .case-card{grid-template-columns:1fr 1fr;gap:12px 8px;padding:13px;font-size:13px}

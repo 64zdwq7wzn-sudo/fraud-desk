@@ -35,7 +35,7 @@ BR5. Compare daily staffing levels at the same minimum score. Preserve the fixed
 
 ## Analyst · BR1 and BR2
 
-Given a formula-ranked, synthetic LightGBM example, when I open it, I can see its day rank, amount, time and positive contributions before the outcome. When I reveal the result and press Escape, the dialog closes and focus returns. Check the alerts route in build/test/e2e.js.
+Given a synthetic validation payment ranked by LightGBM, when I open it, I can see its day rank, amount, time and signed contributions before the outcome. When I reveal the result and press Escape, the dialog closes and focus returns. Check the alerts route in build/test/e2e.js.
 
 ## Manager · BR2 and BR3
 
@@ -48,7 +48,7 @@ Given two payments at the same second, neither can change the other’s history.
 
 ## Manager and analyst · BR4
 
-Given a daily limit, increasing the score requirement must never increase reviews. At an unchanged threshold and limit, changing the recovery assumption must leave actual selections unchanged. Given a sampled alert, show the merchant’s earlier activity across all cards separately from its positive model contributions. See test_merchant.py and build/test/e2e.js.
+Given a daily limit, increasing the score requirement must never increase reviews. At an unchanged threshold and limit, changing the recovery assumption must leave actual selections unchanged. Given a sampled alert, show the merchant’s earlier activity across all cards separately from its model contributions. See test_merchant.py and build/test/e2e.js.
 
 ## Analyst practice and staffing · BR5
 
@@ -174,7 +174,7 @@ Sparkov creates distinct fraud episodes and can suppress normal activity on frau
 
 The simulator produced transactions but no labelled fraud on 6 days (2024-12-26, 2024-12-27, 2024-12-28, 2024-12-29, 2024-12-30, 2024-12-31). At 100 reviews per day those days alone contributed 600 of 660 false alarms for LightGBM. The comparison retains the original fixed daily capacity. A future study could validate a minimum risk score for leaving slots unused.
 
-In training, some merchant categories appear only on fraudulent events. These regularities can make synthetic fraud far easier to rank than real fraud. The 300 high-score examples are illustrative, with outcomes deliberately revealed on demand. Use the full test table for performance.
+In training, some merchant categories appear only on fraudulent events. These regularities can make synthetic fraud far easier to rank than real fraud. The 225 validation examples are illustrative, with outcomes deliberately revealed on demand. Use the full test table for performance.
 
 
 The raw-score threshold explorer is retrospective. It uses cached Q4 predictions without another model fit. No threshold was selected using Q4. Performance at any newly chosen threshold would need confirmation on fresh data.
@@ -198,7 +198,7 @@ The precision–recall chart sweeps daily rank limits. The average precision col
 
 Post-test exploration is a selection risk. The analyst must retain the original comparison and validate any proposed threshold on a new time period before relying on it.
 
-Every alert example in this release is a synthetic positive. Do not use practice scores to assess analyst ability or estimate population accuracy. Compare the full-quarter confusion counts instead.
+The validation sample deliberately overrepresents fraud and may have empty outcome groups. Do not use practice scores to assess analyst ability or estimate population accuracy. Compare the full-quarter confusion counts instead.
 
 ---
 
@@ -212,4 +212,4 @@ Every alert example in this release is a synthetic positive. Do not use practice
 
 The public interface implements retrospective inspection. It does not create cases, modify payments or update models.
 
-In Analyst mode the visitor records a local practice decision before revealing the synthetic label. The score resets on leaving the queue.
+In Analyst mode the visitor records a local practice decision before revealing the synthetic label. The visitor and LightGBM each earn a point for matching the revealed label. LightGBM predicts fraud for flagged payments and legitimate for those below the cut. The score resets on leaving the queue.

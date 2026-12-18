@@ -2,7 +2,7 @@
 
 ## Analyst · BR1 and BR2
 
-Given a formula-ranked, synthetic LightGBM example, when I open it, I can see its day rank, amount, time and positive contributions before the outcome. When I reveal the result and press Escape, the dialog closes and focus returns. Check the alerts route in build/test/e2e.js.
+Given a synthetic validation payment ranked by LightGBM, when I open it, I can see its day rank, amount, time and signed contributions before the outcome. When I reveal the result and press Escape, the dialog closes and focus returns. Check the alerts route in build/test/e2e.js.
 
 ## Manager · BR2 and BR3
 
@@ -15,7 +15,7 @@ Given two payments at the same second, neither can change the other’s history.
 
 ## Manager and analyst · BR4
 
-Given a daily limit, increasing the score requirement must never increase reviews. At an unchanged threshold and limit, changing the recovery assumption must leave actual selections unchanged. Given a sampled alert, show the merchant’s earlier activity across all cards separately from its positive model contributions. See test_merchant.py and build/test/e2e.js.
+Given a daily limit, increasing the score requirement must never increase reviews. At an unchanged threshold and limit, changing the recovery assumption must leave actual selections unchanged. Given a sampled alert, show the merchant’s earlier activity across all cards separately from its model contributions. See test_merchant.py and build/test/e2e.js.
 
 ## Analyst practice and staffing · BR5
 
