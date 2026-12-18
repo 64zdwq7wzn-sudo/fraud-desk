@@ -2,7 +2,7 @@
 
 An interactive study of three ways to prioritise card-fraud reviews. It uses synthetic Sparkov transactions, DuckDB SQL, Isolation Forest, LightGBM and TreeSHAP.
 
-**Open site/index.html** in a browser. The site is self-contained. No server, login, analytics or internet connection is needed. Start with Overview, adjust the capacity, then inspect an example in Alert queue. Review capacity also supports a separate experimental LightGBM score threshold. The alert detail includes four merchant-wide measures. Results are measured on synthetic activity and cannot establish money saved.
+**Live site: https://frauddesk.vercel.app** · or open site/index.html in a browser. The site is self-contained. No server, login, analytics or internet connection is needed. Start with Overview, adjust the capacity, then inspect an example in Alert queue. Review capacity also supports a separate experimental LightGBM score threshold. The alert detail includes four merchant-wide measures. Results are measured on synthetic activity and cannot establish money saved.
 
 Press **?** for keyboard shortcuts. On Overview, use the arrow keys on the chart to inspect a day and Enter to open its sampled alerts. The start and end handles support arrows, Home and End. Reset restores the full period. Copy the URL to reopen a selection on the same site. Appearance and tour completion stay on the device.
 
